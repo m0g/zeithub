@@ -122,6 +122,29 @@ export const invoiceSchema = z.object({
   items: z.array(invoiceItemSchema).min(1, 'Add at least one item'),
 });
 
+const clockifyId = (label: string) =>
+  z
+    .string({ error: `${label} is required` })
+    .regex(/^[A-Za-z0-9]{1,64}$/, `${label} is invalid`);
+
+export const clockifyKeySchema = z.object({
+  apiKey: required('API key', 200),
+});
+
+export const clockifyWorkspaceParamSchema = z.object({
+  workspaceId: clockifyId('Workspace'),
+});
+
+export const clockifyImportSchema = z.object({
+  workspaceId: clockifyId('Workspace'),
+  clockifyProjectId: clockifyId('Clockify project'),
+  // Existing Zeithub project to import into; a new one is created if null.
+  projectId: optionalId,
+  // Name of the new project (defaults to the Clockify name).
+  name: optionalText(),
+  clientId: optionalId,
+});
+
 export type SignUpInput = z.input<typeof signUpSchema>;
 export type MeInput = z.input<typeof meSchema>;
 export type AddressInput = z.input<typeof addressSchema>;
@@ -129,6 +152,7 @@ export type ClientInput = z.input<typeof clientSchema>;
 export type BankAccountInput = z.input<typeof bankAccountSchema>;
 export type ProjectInput = z.input<typeof projectSchema>;
 export type InvoiceInput = z.input<typeof invoiceSchema>;
+export type ClockifyImportInput = z.input<typeof clockifyImportSchema>;
 export type InvoiceItemInput = z.input<typeof invoiceItemSchema>;
 
 export interface ValidationIssue {

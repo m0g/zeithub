@@ -16,13 +16,42 @@ export type AddressFields = Pick<
   'extra' | 'street' | 'city' | 'postcode' | 'country'
 >;
 export type Project = Omit<InferSelectModel<typeof schema.projects>, 'userId'>;
+export type TimeEntry = Omit<
+  InferSelectModel<typeof schema.timeEntries>,
+  'userId'
+>;
 export type Item = Omit<InferSelectModel<typeof schema.items>, 'userId'>;
 export type Invoice = Omit<InferSelectModel<typeof schema.invoices>, 'userId'>;
 
 export type Me = Omit<
   InferSelectModel<typeof schema.users>,
-  'password' | 'admin' | 'createdAt'
+  'password' | 'admin' | 'createdAt' | 'clockifyApiKey'
 >;
+
+export interface ClockifyStatus {
+  connected: boolean;
+  // Set when connected and Clockify answered.
+  account: { name: string; email: string } | null;
+  workspaces: { id: string; name: string }[];
+  activeWorkspaceId: string | null;
+  // Set when connected but Clockify refused or failed.
+  error: string | null;
+}
+
+export interface ClockifyProjectEntry {
+  id: string;
+  name: string;
+  clientName: string | null;
+  archived: boolean;
+  // The Zeithub project it was imported into, if any.
+  imported: { id: number; slug: string; name: string } | null;
+}
+
+export interface ClockifyImportResult {
+  project: Project;
+  count: number;
+  removed: number;
+}
 
 export interface ClientInfo {
   id: number;

@@ -1,44 +1,50 @@
 <template>
-  <AppCard :title="project.name" class="max-w-xl">
-    <template #actions>
-      <button type="button" class="btn-danger bg-white" @click="remove">
-        <Icon name="fa6-solid:trash-can" /> Delete
-      </button>
-    </template>
-    <form class="space-y-4" @submit.prevent="save">
-      <FormErrors :errors="errors" />
-      <p v-if="saved" class="rounded bg-green-50 p-3 text-sm text-green-800">
-        Saved.
-      </p>
-      <div>
-        <label class="label" for="project-name">Name</label>
-        <input
-          id="project-name"
-          v-model="form.name"
-          type="text"
-          class="input w-full"
-        />
-      </div>
-      <div>
-        <label class="label" for="project-client">Client</label>
-        <select
-          id="project-client"
-          v-model="form.clientId"
-          class="select w-full"
-        >
-          <option :value="null">No client</option>
-          <option
-            v-for="client in clientsStore.clients"
-            :key="client.id"
-            :value="client.id"
+  <div>
+    <AppCard :title="project.name" class="max-w-xl">
+      <template #actions>
+        <button type="button" class="btn-danger bg-white" @click="remove">
+          <Icon name="fa6-solid:trash-can" /> Delete
+        </button>
+      </template>
+      <form class="space-y-4" @submit.prevent="save">
+        <FormErrors :errors="errors" />
+        <p v-if="saved" class="rounded bg-green-50 p-3 text-sm text-green-800">
+          Saved.
+        </p>
+        <div>
+          <label class="label" for="project-name">Name</label>
+          <input
+            id="project-name"
+            v-model="form.name"
+            type="text"
+            class="input w-full"
+          />
+        </div>
+        <div>
+          <label class="label" for="project-client">Client</label>
+          <select
+            id="project-client"
+            v-model="form.clientId"
+            class="select w-full"
           >
-            {{ client.name }}
-          </option>
-        </select>
-      </div>
-      <button type="submit" class="btn-primary">Save</button>
-    </form>
-  </AppCard>
+            <option :value="null">No client</option>
+            <option
+              v-for="client in clientsStore.clients"
+              :key="client.id"
+              :value="client.id"
+            >
+              {{ client.name }}
+            </option>
+          </select>
+        </div>
+        <p v-if="project.clockifyProjectId" class="text-sm text-gray-600">
+          <Icon name="fa6-solid:clock" /> Imported from Clockify.
+        </p>
+        <button type="submit" class="btn-primary">Save</button>
+      </form>
+    </AppCard>
+    <TimeEntries :project="project" />
+  </div>
 </template>
 
 <script setup lang="ts">

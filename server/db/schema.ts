@@ -38,6 +38,9 @@ export const users = sqliteTable(
     website: text(),
     taxNumber: text(),
     vatNumber: text(),
+    // Clockify API key, used to import time entries. Never sent to the
+    // browser.
+    clockifyApiKey: text(),
     createdAt: createdAt(),
   },
   t => [uniqueIndex('users_name_unique').on(t.name)]
@@ -113,8 +116,42 @@ export const projects = sqliteTable(
     clientId: integer().references(() => clients.id, { onDelete: 'set null' }),
     name: text().notNull(),
     slug: text().notNull(),
+    // Set when the project is imported from Clockify, so it can be synced.
+    clockifyWorkspaceId: text(),
+    clockifyProjectId: text(),
   },
-  t => [uniqueIndex('projects_user_slug_unique').on(t.userId, t.slug)]
+  t => [
+    uniqueIndex('projects_user_slug_unique').on(t.userId, t.slug),
+    uniqueIndex('projects_user_clockify_unique').on(
+      t.userId,
+      t.clockifyProjectId
+    ),
+  ]
+);
+
+// Tracked time, imported from Clockify. start/end are ISO 8601 UTC
+// timestamps as Clockify returns them.
+export const timeEntries = sqliteTable(
+  'time_entries',
+  {
+    id: id(),
+    userId: integer()
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    projectId: integer()
+      .notNull()
+      .references(() => projects.id, { onDelete: 'cascade' }),
+    clockifyId: text().notNull(),
+    description: text().notNull().default(''),
+    start: text().notNull(),
+    end: text().notNull(),
+    durationSeconds: integer().notNull(),
+    billable: integer({ mode: 'boolean' }).notNull().default(true),
+  },
+  t => [
+    index('time_entries_project_id_idx').on(t.projectId, t.start),
+    uniqueIndex('time_entries_user_clockify_unique').on(t.userId, t.clockifyId),
+  ]
 );
 
 export const invoices = sqliteTable(
@@ -206,6 +243,14 @@ export const projectsRelations = relations(projects, ({ one, many }) => ({
     references: [clients.id],
   }),
   items: many(items),
+  timeEntries: many(timeEntries),
+}));
+
+export const timeEntriesRelations = relations(timeEntries, ({ one }) => ({
+  project: one(projects, {
+    fields: [timeEntries.projectId],
+    references: [projects.id],
+  }),
 }));
 
 export const invoicesRelations = relations(invoices, ({ one, many }) => ({

@@ -63,3 +63,14 @@ export function toCents(amount: number | string) {
 export function fromCents(cents: number) {
   return cents / 100;
 }
+
+// 9000 → "2:30" (hours:minutes, rounded to the minute).
+export function formatDuration(seconds: number) {
+  const minutes = Math.round(seconds / 60);
+  return `${Math.floor(minutes / 60)}:${String(minutes % 60).padStart(2, '0')}`;
+}
+
+// 9000 → 2.5 (hours, rounded to 2 decimals), e.g. for an invoice quantity.
+export function toHours(seconds: number) {
+  return Math.round((seconds / 3600) * 100) / 100;
+}

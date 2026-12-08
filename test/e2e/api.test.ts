@@ -1,6 +1,8 @@
 // Builds the app, runs it against a throwaway SQLite file, and exercises the
 // API over HTTP.
 import { existsSync, mkdtempSync, rmSync } from 'node:fs';
+import { createServer } from 'node:http';
+import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -17,6 +19,67 @@ const macChrome =
 const chromeBin =
   process.env.CHROME_BIN || (existsSync(macChrome) ? macChrome : '');
 
+// Fake Clockify API: one user, one workspace, one project.
+const clockifyProject = {
+  id: 'p1',
+  name: 'Lütronic',
+  clientId: 'c1',
+  clientName: 'Lütronic GmbH',
+  archived: false,
+};
+const clockifyEntries = [
+  {
+    id: 'e1',
+    description: 'Kickoff',
+    projectId: 'p1',
+    billable: true,
+    timeInterval: {
+      start: '2026-11-02T09:00:00Z',
+      end: '2026-11-02T11:30:00Z',
+    },
+  },
+  {
+    id: 'e2',
+    description: 'Build',
+    projectId: 'p1',
+    billable: false,
+    timeInterval: {
+      start: '2026-11-03T13:00:00Z',
+      end: '2026-11-03T14:00:00Z',
+    },
+  },
+  {
+    id: 'running',
+    description: 'Still running',
+    projectId: 'p1',
+    billable: true,
+    timeInterval: { start: '2026-11-04T08:00:00Z', end: null },
+  },
+];
+const clockify = createServer((req, res) => {
+  const send = (status: number, body: unknown) => {
+    res.writeHead(status, { 'content-type': 'application/json' });
+    res.end(JSON.stringify(body));
+  };
+  if (req.headers['x-api-key'] !== 'good-key') return send(401, {});
+  const path = new URL(req.url!, 'http://x').pathname;
+  const routes: Record<string, unknown> = {
+    '/user': {
+      id: 'u1',
+      name: 'Jane',
+      email: 'jane@example.com',
+      activeWorkspace: 'ws1',
+    },
+    '/workspaces': [{ id: 'ws1', name: 'Main' }],
+    '/workspaces/ws1/projects': [clockifyProject],
+    '/workspaces/ws1/projects/p1': clockifyProject,
+    '/workspaces/ws1/user/u1/time-entries': clockifyEntries,
+  };
+  return path in routes ? send(200, routes[path]) : send(404, {});
+});
+await new Promise<void>(resolve => clockify.listen(0, '127.0.0.1', resolve));
+const clockifyUrl = `http://127.0.0.1:${(clockify.address() as AddressInfo).port}`;
+
 await setup({
   rootDir: fileURLToPath(new URL('../..', import.meta.url)),
   server: true,
@@ -25,10 +88,12 @@ await setup({
     DATABASE_PATH: databasePath,
     NUXT_APP_SECRET: 'test-secret-that-is-long-enough-0123456789',
     CHROME_BIN: chromeBin,
+    CLOCKIFY_API_URL: clockifyUrl,
   },
 });
 
 afterAll(() => {
+  clockify.close();
   rmSync(tempDir, { recursive: true, force: true });
 });
 
@@ -564,5 +629,82 @@ describe('isolation between users', () => {
     const doc = await alice.api.get(`/api/invoices/${alice.invoiceId}`);
     expect(doc.body.invoice.name).toBe('Invoice 03/2018');
     expect(doc.body.items).toHaveLength(2);
+  });
+});
+
+describe('clockify', () => {
+  it('connects, imports a project with its time entries, and syncs', async () => {
+    const { api } = await signedUpClient();
+    expect((await api.get('/api/clockify')).body.connected).toBe(false);
+
+    const bad = await api.put('/api/clockify/key', { apiKey: 'bad-key' });
+    expect(bad.status).toBe(400);
+    expect((await api.get('/api/me')).status).toBe(200);
+
+    const status = await api.put('/api/clockify/key', { apiKey: 'good-key' });
+    expect(status.body).toMatchObject({
+      connected: true,
+      account: { name: 'Jane' },
+      activeWorkspaceId: 'ws1',
+    });
+    expect(await api.get('/api/me')).not.toHaveProperty('body.clockifyApiKey');
+
+    const list = await api.get('/api/clockify/workspaces/ws1/projects');
+    expect(list.body).toEqual([
+      expect.objectContaining({ id: 'p1', name: 'Lütronic', imported: null }),
+    ]);
+
+    const imported = await api.post('/api/clockify/import', {
+      workspaceId: 'ws1',
+      clockifyProjectId: 'p1',
+    });
+    expect(imported.status).toBe(200);
+    expect(imported.body).toMatchObject({
+      project: { name: 'Lütronic', slug: 'lutronic', clockifyProjectId: 'p1' },
+      count: 2,
+    });
+
+    const entries = await api.get('/api/projects/lutronic/time-entries');
+    expect(entries.body).toEqual([
+      expect.objectContaining({ clockifyId: 'e2', durationSeconds: 3600 }),
+      expect.objectContaining({
+        clockifyId: 'e1',
+        description: 'Kickoff',
+        durationSeconds: 9000,
+        billable: true,
+      }),
+    ]);
+
+    // An entry deleted in Clockify goes away on sync.
+    const removed = clockifyEntries.splice(1, 1);
+    const synced = await api.post('/api/projects/lutronic/sync');
+    clockifyEntries.splice(1, 0, ...removed);
+    expect(synced.body).toEqual({ count: 1, removed: 1 });
+
+    // Importing again into another project is refused.
+    const other = (await api.post('/api/projects', { name: 'Other' })).body;
+    const again = await api.post('/api/clockify/import', {
+      workspaceId: 'ws1',
+      clockifyProjectId: 'p1',
+      projectId: other.id,
+    });
+    expect(again.status).toBe(409);
+
+    // Other users see none of it.
+    const { api: stranger } = await signedUpClient();
+    expect(
+      (await stranger.get('/api/projects/lutronic/time-entries')).status
+    ).toBe(404);
+    expect(
+      (
+        await stranger.post('/api/clockify/import', {
+          workspaceId: 'ws1',
+          clockifyProjectId: 'p1',
+        })
+      ).status
+    ).toBe(409);
+
+    expect((await api.delete('/api/clockify/key')).status).toBe(204);
+    expect((await api.get('/api/clockify')).body.connected).toBe(false);
   });
 });

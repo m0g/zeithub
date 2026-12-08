@@ -24,6 +24,19 @@ export const projectColumns = {
   name: t.projects.name,
   slug: t.projects.slug,
   clientId: t.projects.clientId,
+  clockifyWorkspaceId: t.projects.clockifyWorkspaceId,
+  clockifyProjectId: t.projects.clockifyProjectId,
+};
+
+export const timeEntryColumns = {
+  id: t.timeEntries.id,
+  projectId: t.timeEntries.projectId,
+  clockifyId: t.timeEntries.clockifyId,
+  description: t.timeEntries.description,
+  start: t.timeEntries.start,
+  end: t.timeEntries.end,
+  durationSeconds: t.timeEntries.durationSeconds,
+  billable: t.timeEntries.billable,
 };
 
 // Invoices are documents: refuse to delete something an invoice points at,

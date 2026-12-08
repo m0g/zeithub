@@ -38,8 +38,23 @@ export const useProjectsStore = defineStore('projects', () => {
     await fetchProjects();
   }
 
+  function fetchTimeEntries(slug: string) {
+    return $fetch<TimeEntry[]>(
+      `/api/projects/${encodeURIComponent(slug)}/time-entries`
+    );
+  }
+
+  function syncProject(slug: string) {
+    return $fetch<{ count: number; removed: number }>(
+      `/api/projects/${encodeURIComponent(slug)}/sync`,
+      { method: 'POST' }
+    );
+  }
+
   return {
     projects,
+    fetchTimeEntries,
+    syncProject,
     fetchProjects,
     createProject,
     fetchProject,

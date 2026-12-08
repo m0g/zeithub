@@ -21,7 +21,7 @@ npm run db:generate -- --name my-change   # migration from schema changes
 
 - Run one project: `npx vitest run --project unit` (fast, no server) or `--project e2e` (builds the app, runs it against a temp SQLite file). Filter with `-t "isolation"`.
 - The e2e PDF test needs Chrome/Chromium: it uses `CHROME_BIN`, or Google Chrome's default macOS path. It is skipped if neither exists.
-- Env vars: `DATABASE_PATH`, `NUXT_APP_SECRET` (required in production, 32+ chars; generated in dev), `CHROME_BIN`, `NUXT_SESSION_COOKIE_SECURE`. See `example.env`.
+- Env vars: `DATABASE_PATH`, `NUXT_APP_SECRET` (required in production, 32+ chars; generated in dev), `CHROME_BIN`, `NUXT_SESSION_COOKIE_SECURE`, `CLOCKIFY_API_URL` (defaults to Clockify's public API; the e2e suite points it at a fake server). See `example.env`.
 - Node 24 (`.nvmrc`, `flake.nix`, Dockerfile).
 
 ## Architecture
@@ -45,6 +45,8 @@ When a body references other rows (clientId, bankAccountId, projectId…), call 
 **Client.** Pages use `<script setup>` with top-level `await` on Pinia setup stores in `app/stores/` (one per resource; stores own all API calls via `$fetch`). Annotate `$fetch<T>()` when assigning to a typed ref: inferring through Nitro's typed routes can hit TS2321 "excessive stack depth". `InvoiceForm.vue` is shared by the new and edit pages, and saves a localStorage draft for new invoices. API errors go through `errorMessages()` into `<FormErrors>`. Styling is Tailwind v4 via `@tailwindcss/vite`; shared component classes (`.btn`, `.input`, `.select`, `.label`…) are in `app/assets/css/main.css`. Icons: `<Icon name="fa6-solid:…" />` (bundled locally).
 
 **Invoice rendering.** `shared/invoice/document.ts` is the one invoice layout, written with `h()` and its own CSS scoped under `.invoice-page`. The invoice page renders it on screen, and `server/api/invoices/[id]/pdf.get.ts` renders it with `vue/server-renderer` and prints it with puppeteer-core, using one shared Chromium (`server/utils/browser.ts`). Data comes from `loadInvoiceDocument()` in `server/utils/invoices.ts`, one relational query. Totals come from `computeInvoiceTotals()` (`shared/utils/invoice-totals.ts`): lines rounded to cents, flat discount, then tax. Avoid class names in the document that clash with the app's global classes.
+
+**Clockify.** `/clockify` lets a user store a Clockify API key (`users.clockifyApiKey`, never returned to the browser) and import a Clockify project into a new or existing Zeithub project (`projects.clockifyProjectId`). Time entries land in `time_entries` and are shown on the project page. Import or `POST /api/projects/:slug/sync` replaces the project's entries with Clockify's (running timers skipped). `server/utils/clockify.ts` maps Clockify 401/403 to 400 so the app does not sign the user out.
 
 **Import from MySQL.** `scripts/import-mysql.ts` (`npm run db:import-mysql`, needs `MYSQL_URL`) is a one-off migration from the pre-0.6 MariaDB schema. `mysql2` is a dev dependency used only there.
 
