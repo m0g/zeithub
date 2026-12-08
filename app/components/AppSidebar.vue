@@ -80,6 +80,7 @@ const links = [
   { to: '/invoices', label: 'Invoices', icon: 'fa6-solid:file-invoice' },
   { to: '/clients', label: 'Clients', icon: 'fa6-solid:users' },
   { to: '/projects', label: 'Projects', icon: 'fa6-solid:folder' },
+  { to: '/clockify', label: 'Clockify', icon: 'fa6-solid:clock' },
   { to: '/me', label: 'Profile', icon: 'fa6-solid:circle-user' },
 ];
 
