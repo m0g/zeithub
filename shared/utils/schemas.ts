@@ -120,6 +120,8 @@ export const invoiceSchema = z.object({
   bankAccountId: optionalId,
   userAddressId: optionalId,
   items: z.array(invoiceItemSchema).min(1, 'Add at least one item'),
+  // Time entries billed on this invoice. Omit to leave the links unchanged.
+  timeEntryIds: z.array(z.number().int().positive()).max(5000).optional(),
 });
 
 const clockifyId = (label: string) =>

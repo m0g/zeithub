@@ -1,4 +1,4 @@
-import { and, eq, inArray, notInArray } from 'drizzle-orm';
+import { and, eq, notInArray, sql } from 'drizzle-orm';
 import * as t from '../db/schema';
 
 // Minimal Clockify REST client (https://docs.clockify.me). Works with the free
@@ -188,22 +188,24 @@ export function storeTimeEntries(
       )
       .run().changes;
 
-    // SQLite caps bound parameters, so insert in chunks.
+    // Upsert so the invoice an entry was billed on survives a sync. An entry
+    // moved to another project in Clockify moves here too. SQLite caps bound
+    // parameters, so insert in chunks.
     for (let i = 0; i < rows.length; i += 500) {
-      const chunk = rows.slice(i, i + 500);
-      // An entry moved to another project in Clockify moves here too.
-      tx.delete(t.timeEntries)
-        .where(
-          and(
-            eq(t.timeEntries.userId, userId),
-            inArray(
-              t.timeEntries.clockifyId,
-              chunk.map(row => row.clockifyId)
-            )
-          )
-        )
+      tx.insert(t.timeEntries)
+        .values(rows.slice(i, i + 500))
+        .onConflictDoUpdate({
+          target: [t.timeEntries.userId, t.timeEntries.clockifyId],
+          set: {
+            projectId: sql`excluded.project_id`,
+            description: sql`excluded.description`,
+            start: sql`excluded.start`,
+            end: sql`excluded.end`,
+            durationSeconds: sql`excluded.duration_seconds`,
+            billable: sql`excluded.billable`,
+          },
+        })
         .run();
-      tx.insert(t.timeEntries).values(chunk).run();
     }
 
     return { count: rows.length, removed };

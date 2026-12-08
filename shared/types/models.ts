@@ -20,6 +20,9 @@ export type TimeEntry = Omit<
   InferSelectModel<typeof schema.timeEntries>,
   'userId'
 >;
+export interface TimeEntryListEntry extends TimeEntry {
+  invoiceNumber: number | null;
+}
 export type Item = Omit<InferSelectModel<typeof schema.items>, 'userId'>;
 export type Invoice = Omit<InferSelectModel<typeof schema.invoices>, 'userId'>;
 

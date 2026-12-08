@@ -277,6 +277,12 @@ interface FormState {
 
 const props = defineProps<{
   initial?: InvoiceDocumentData;
+  // Starting values for a new invoice (e.g. from time entries).
+  prefill?: {
+    name: string;
+    clientId: number | null;
+    items: InvoiceItemInput[];
+  };
   defaultNumber?: number;
   // When set, the form is saved to localStorage under this key while typing.
   draftKey?: string;
@@ -364,8 +370,26 @@ function loadDraft(): FormState | null {
   }
 }
 
+function fromPrefill(prefill: NonNullable<typeof props.prefill>): FormState {
+  return {
+    ...blankForm(),
+    name: prefill.name,
+    clientId: prefill.clientId,
+    items: prefill.items.map(item => ({
+      title: item.title,
+      qty: item.qty,
+      unitPrice: fromCents(item.unitPriceCents),
+      projectId: item.projectId ?? null,
+    })),
+  };
+}
+
 const form = ref<FormState>(
-  props.initial ? fromDocument(props.initial) : (loadDraft() ?? blankForm())
+  props.initial
+    ? fromDocument(props.initial)
+    : props.prefill
+      ? fromPrefill(props.prefill)
+      : (loadDraft() ?? blankForm())
 );
 const errors = ref<string[]>([]);
 const pending = ref(false);

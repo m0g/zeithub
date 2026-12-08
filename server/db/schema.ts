@@ -147,8 +147,13 @@ export const timeEntries = sqliteTable(
     end: text().notNull(),
     durationSeconds: integer().notNull(),
     billable: integer({ mode: 'boolean' }).notNull().default(true),
+    // The invoice the entry was billed on; freed when the invoice is deleted.
+    invoiceId: integer().references(() => invoices.id, {
+      onDelete: 'set null',
+    }),
   },
   t => [
+    index('time_entries_invoice_id_idx').on(t.invoiceId),
     index('time_entries_project_id_idx').on(t.projectId, t.start),
     uniqueIndex('time_entries_user_clockify_unique').on(t.userId, t.clockifyId),
   ]
@@ -251,6 +256,10 @@ export const timeEntriesRelations = relations(timeEntries, ({ one }) => ({
     fields: [timeEntries.projectId],
     references: [projects.id],
   }),
+  invoice: one(invoices, {
+    fields: [timeEntries.invoiceId],
+    references: [invoices.id],
+  }),
 }));
 
 export const invoicesRelations = relations(invoices, ({ one, many }) => ({
@@ -272,6 +281,7 @@ export const invoicesRelations = relations(invoices, ({ one, many }) => ({
     references: [addresses.id],
   }),
   items: many(items),
+  timeEntries: many(timeEntries),
 }));
 
 export const itemsRelations = relations(items, ({ one }) => ({

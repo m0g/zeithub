@@ -37,6 +37,7 @@ export const timeEntryColumns = {
   end: t.timeEntries.end,
   durationSeconds: t.timeEntries.durationSeconds,
   billable: t.timeEntries.billable,
+  invoiceId: t.timeEntries.invoiceId,
 };
 
 // Invoices are documents: refuse to delete something an invoice points at,

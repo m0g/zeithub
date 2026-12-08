@@ -1,7 +1,7 @@
 import { and, desc, eq } from 'drizzle-orm';
 import * as t from '../../../db/schema';
 
-// Newest first.
+// Newest first, with the number of the invoice each entry was billed on.
 export default defineEventHandler(async event => {
   const userId = await requireUser(event);
   const { slug } = getParamsAs(event, slugParamSchema);
@@ -10,8 +10,9 @@ export default defineEventHandler(async event => {
   if (!project) throw notFound('Project not found');
 
   return useDb()
-    .select(timeEntryColumns)
+    .select({ ...timeEntryColumns, invoiceNumber: t.invoices.number })
     .from(t.timeEntries)
+    .leftJoin(t.invoices, eq(t.invoices.id, t.timeEntries.invoiceId))
     .where(
       and(
         eq(t.timeEntries.userId, userId),

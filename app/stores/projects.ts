@@ -39,7 +39,7 @@ export const useProjectsStore = defineStore('projects', () => {
   }
 
   function fetchTimeEntries(slug: string) {
-    return $fetch<TimeEntry[]>(
+    return $fetch<TimeEntryListEntry[]>(
       `/api/projects/${encodeURIComponent(slug)}/time-entries`
     );
   }

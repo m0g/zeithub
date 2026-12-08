@@ -1,4 +1,4 @@
-import { and, asc, desc, eq } from 'drizzle-orm';
+import { and, asc, desc, eq, inArray, notInArray } from 'drizzle-orm';
 import type { z } from 'zod';
 import * as t from '../db/schema';
 
@@ -141,10 +141,74 @@ function duplicateNumber(number: number) {
   });
 }
 
+type Tx = Parameters<Parameters<ReturnType<typeof useDb>['transaction']>[0]>[0];
+
+// Points exactly `ids` at the invoice. Refuses entries the user doesn't own
+// or that are already billed on another invoice.
+function linkTimeEntries(
+  tx: Tx,
+  userId: number,
+  invoiceId: number,
+  ids: number[]
+) {
+  const unique = [...new Set(ids)];
+  const owned = unique.length
+    ? tx
+        .select({ id: t.timeEntries.id, invoiceId: t.timeEntries.invoiceId })
+        .from(t.timeEntries)
+        .where(
+          and(
+            eq(t.timeEntries.userId, userId),
+            inArray(t.timeEntries.id, unique)
+          )
+        )
+        .all()
+    : [];
+
+  if (owned.length !== unique.length) {
+    throw createError({
+      statusCode: 400,
+      statusMessage: 'Validation failed',
+      message: 'Unknown time entry',
+      data: {
+        issues: [{ path: 'timeEntryIds', message: 'Unknown time entry' }],
+      },
+    });
+  }
+  const billed = owned.filter(
+    row => row.invoiceId && row.invoiceId !== invoiceId
+  ).length;
+  if (billed) {
+    throw createError({
+      statusCode: 409,
+      statusMessage: `${billed} of the time entries ${billed > 1 ? 'are' : 'is'} already on another invoice`,
+    });
+  }
+
+  tx.update(t.timeEntries)
+    .set({ invoiceId: null })
+    .where(
+      and(
+        eq(t.timeEntries.userId, userId),
+        eq(t.timeEntries.invoiceId, invoiceId),
+        unique.length ? notInArray(t.timeEntries.id, unique) : undefined
+      )
+    )
+    .run();
+  if (unique.length) {
+    tx.update(t.timeEntries)
+      .set({ invoiceId })
+      .where(
+        and(eq(t.timeEntries.userId, userId), inArray(t.timeEntries.id, unique))
+      )
+      .run();
+  }
+}
+
 // Insert (no id) or update (id) an invoice and replace its items, atomically.
 export function saveInvoice(userId: number, body: InvoiceBody, id?: number) {
   assertInvoiceReferences(userId, body);
-  const { items, ...fields } = body;
+  const { items, timeEntryIds, ...fields } = body;
 
   try {
     return useDb().transaction(tx => {
@@ -171,6 +235,8 @@ export function saveInvoice(userId: number, body: InvoiceBody, id?: number) {
       tx.insert(t.items)
         .values(items.map(item => ({ ...item, invoiceId, userId })))
         .run();
+
+      if (timeEntryIds) linkTimeEntries(tx, userId, invoiceId, timeEntryIds);
 
       return invoiceId;
     });

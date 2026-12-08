@@ -707,4 +707,74 @@ describe('clockify', () => {
     expect((await api.delete('/api/clockify/key')).status).toBe(204);
     expect((await api.get('/api/clockify')).body.connected).toBe(false);
   });
+
+  it('bills time entries on an invoice, once', async () => {
+    const { api } = await signedUpClient();
+    await api.put('/api/clockify/key', { apiKey: 'good-key' });
+    await api.post('/api/clockify/import', {
+      workspaceId: 'ws1',
+      clockifyProjectId: 'p1',
+    });
+    const entries = (await api.get('/api/projects/lutronic/time-entries'))
+      .body as { id: number; clockifyId: string }[];
+    const ids = entries.map(entry => entry.id);
+
+    const invoiceBody = {
+      name: 'Lütronic 11/2026',
+      number: 1,
+      date: '2026-12-01',
+      dueDate: '2026-12-31',
+      currencyCode: 'EUR',
+      items: [{ title: 'Development', qty: 3.5, unitPriceCents: 8000 }],
+      timeEntryIds: ids,
+    };
+    const invoice = await api.post('/api/invoices', invoiceBody);
+    expect(invoice.status).toBe(201);
+    const invoiceId = invoice.body.invoice.id;
+
+    const billed = (await api.get('/api/projects/lutronic/time-entries')).body;
+    expect(billed).toEqual(
+      ids.map(() => expect.objectContaining({ invoiceId, invoiceNumber: 1 }))
+    );
+
+    // Not twice.
+    const twice = await api.post('/api/invoices', {
+      ...invoiceBody,
+      number: 2,
+    });
+    expect(twice.status).toBe(409);
+
+    // Syncing keeps the link; editing without timeEntryIds keeps it too.
+    await api.post('/api/projects/lutronic/sync');
+    const { timeEntryIds: _ids, ...withoutIds } = invoiceBody;
+    expect(
+      (await api.put(`/api/invoices/${invoiceId}`, withoutIds)).status
+    ).toBe(200);
+    const kept = (await api.get('/api/projects/lutronic/time-entries')).body;
+    expect(
+      kept.every((e: { invoiceId: number }) => e.invoiceId === invoiceId)
+    ).toBe(true);
+
+    // Editing with fewer ids frees the others.
+    await api.put(`/api/invoices/${invoiceId}`, {
+      ...invoiceBody,
+      timeEntryIds: ids.slice(0, 1),
+    });
+    const partly = (await api.get('/api/projects/lutronic/time-entries')).body;
+    expect(
+      partly.map((e: { invoiceId: number | null }) => e.invoiceId)
+    ).toEqual([invoiceId, null]);
+
+    // Another user can't bill them.
+    const { api: stranger } = await signedUpClient();
+    const stolen = await stranger.post('/api/invoices', invoiceBody);
+    expect(stolen.status).toBe(400);
+
+    // Deleting the invoice frees the entries.
+    await api.delete(`/api/invoices/${invoiceId}`);
+    const freed = (await api.get('/api/projects/lutronic/time-entries')).body;
+    expect(freed.every((e: { invoiceId: null }) => e.invoiceId === null)).toBe(
+      true
+    );
+  });
 });

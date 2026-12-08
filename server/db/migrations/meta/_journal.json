@@ -15,6 +15,13 @@
       "when": 1796744528622,
       "tag": "0001_clockify",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "6",
+      "when": 1796745072533,
+      "tag": "0002_time_entry_invoice",
+      "breakpoints": true
     }
   ]
 }
